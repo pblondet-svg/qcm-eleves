@@ -7,7 +7,6 @@ import { useState } from "react";
 
 type Resultat = { nom: string; ok: boolean; ms: number; erreur?: string; modele?: string; modeles?: string[] };
 const NOMS: Record<string, string> = { google: "Google Gemini", "google-lite": "Gemini Flash-Lite", "google-bis": "Gemini (2e modèle)", groq: "Groq", openrouter: "OpenRouter", cloudflare: "Cloudflare Workers AI", mistral: "Mistral" };
-const codeProf = () => { try { return sessionStorage.getItem("prof_code_session") || ""; } catch { return ""; } };
 
 export default function TestIA() {
   const [res, setRes] = useState<Resultat[] | null>(null);
@@ -17,7 +16,7 @@ export default function TestIA() {
   const tester = async () => {
     setEnCours(true); setErr(""); setRes(null);
     try {
-      const r = await fetch("/api/ai?test=ia", { headers: { "x-prof-code": codeProf() }, cache: "no-store" });
+      const r = await fetch("/api/ai?test=ia", { cache: "no-store" });
       const d = await r.json();
       if (!r.ok) setErr(d.error || "Le test n'a pas pu être lancé.");
       else setRes(d.resultats || []);

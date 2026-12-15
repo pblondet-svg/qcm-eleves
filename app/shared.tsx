@@ -4,18 +4,13 @@
 
 import mammoth from "mammoth";
 import { supabase } from "@/lib/supabase";
+import { supabaseProf } from "@/lib/prof-client";
 import { signalerQuota } from "./CompteurIA";
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 export let _visitorId = "unknown";
 
 try { _visitorId = localStorage.getItem("qcm_visitor_id") || "unknown"; } catch {}
-
-const dbLogUsage = async (module: string, action: string) => {
-  try {
-    await supabase.from("usage_stats").insert([{ id: uid(), module, action }]);
-  } catch { /* silencieux */ }
-};
 
 // Vrai quand le Mode Prof est ouvert : le professeur n'est pas soumis aux limites d'usage de l'IA
 export let _isProf = false;
@@ -32,7 +27,6 @@ export const callAI = async (messages: { role: string; content: string }[], max_
   // Limite du jour atteinte : on renvoie le message prévu, que les chats affichent tel quel
   if (res.status === 429) { const d = await res.json().catch(() => null); if (d?.quota) signalerQuota(d.quota); if (d?.content) return d; }
   if (!res.ok) throw new Error("Erreur API " + res.status);
-  dbLogUsage(module, "call");
   const d = await res.json();
   if (d?.quota) signalerQuota(d.quota);
   return d;
@@ -59,7 +53,7 @@ export const entryName = (e: any) =>
 
 export const entryChapter = (e: any) => e.chapter?.trim() || "Non classé";
 
-// Code prof chargé dynamiquement depuis Supabase (voir vérification dans ProfMode)
+// Code prof : vérifié sur le serveur uniquement (lib/prof-serveur.ts)
 
 // ── Programme HLP ─────────────────────────────────────────────────────────────
 export const HLP_CHAPITRES = [
@@ -121,7 +115,7 @@ export const dbLoadTextes = async () => {
 };
 
 export const dbAddTexte = async (entry: any) => {
-  const { error } = await supabase.from("textes").insert([{
+  const { error } = await supabaseProf.from("textes").insert([{
     id: entry.id,
     chapter: entry.chapter,
     author: entry.author,
@@ -139,12 +133,12 @@ export const dbAddTexte = async (entry: any) => {
 };
 
 export const dbDeleteTexte = async (id: string) => {
-  const { error } = await supabase.from("textes").delete().eq("id", id);
+  const { error } = await supabaseProf.from("textes").delete().eq("id", id);
   if (error) throw error;
 };
 
 export const dbUpdateTexte = async (id: string, fields: any) => {
-  const { error } = await supabase.from("textes").update({
+  const { error } = await supabaseProf.from("textes").update({
     chapter: fields.chapter,
     author: fields.author,
     work_title: fields.workTitle || fields.work_title,
@@ -158,17 +152,15 @@ export const dbUpdateTexte = async (id: string, fields: any) => {
   if (error) throw error;
 };
 
-export const dbSaveResultat = async (resultat: any) => {
-  const { error } = await supabase.from("resultats").insert([{
-    id: uid(),
-    eleve_nom: resultat.eleveNom || "Anonyme",
-    chapter: resultat.chapter,
-    score: resultat.score,
-    total: resultat.total,
-    pourcentage: resultat.pourcentage,
-  }]);
-  if (error) throw error;
+// Travaux des élèves : enregistrés par le serveur (/api/travaux), lisibles en Mode Prof seulement
+const enregistrerTravail = async (travail: Record<string, unknown>) => {
+  const r = await fetch("/api/travaux", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(travail), keepalive: JSON.stringify(travail).length < 15000 });
+  if (!r.ok) throw new Error("Enregistrement impossible");
 };
+
+export const dbSaveResultat = (r: any) => enregistrerTravail({
+  type: "resultat", eleve_nom: r.eleveNom, chapter: r.chapter, score: r.score, total: r.total, pourcentage: r.pourcentage,
+});
 
 // ── Sujets Bac DB ─────────────────────────────────────────────────────────────
 export const dbLoadSujetsBac = async (matiere?: string) => {
@@ -180,7 +172,7 @@ export const dbLoadSujetsBac = async (matiere?: string) => {
 };
 
 export const dbInsertSujetBac = async (s: any) => {
-  const { error } = await supabase.from("sujets_bac").insert([{
+  const { error } = await supabaseProf.from("sujets_bac").insert([{
     id: s.id || uid(),
     sujet: s.sujet,
     matiere: s.matiere,
@@ -192,7 +184,7 @@ export const dbInsertSujetBac = async (s: any) => {
 };
 
 export const dbDeleteSujetBac = async (id: string) => {
-  const { error } = await supabase.from("sujets_bac").delete().eq("id", id);
+  const { error } = await supabaseProf.from("sujets_bac").delete().eq("id", id);
   if (error) throw error;
 };
 
@@ -202,7 +194,7 @@ export const dbCountSujetsBac = async () => {
   return count || 0;
 };
 
-// ── Config DB (code prof) ─────────────────────────────────────────────────────
+// ── Config DB (lecture : réglages publics ; écriture : Mode Prof) ─────────────────────────────────────────────────────
 export const dbGetConfig = async (key: string) => {
   const { data, error } = await supabase.from("config").select("value").eq("key", key).single();
   if (error) return null;
@@ -210,7 +202,7 @@ export const dbGetConfig = async (key: string) => {
 };
 
 export const dbSetConfig = async (key: string, value: string) => {
-  const { error } = await supabase.from("config").upsert({ key, value }, { onConflict: "key" });
+  const { error } = await supabaseProf.from("config").upsert({ key, value }, { onConflict: "key" });
   if (error) throw error;
 };
 
@@ -577,75 +569,41 @@ export type EleveQuestion = {
   createdAt: number;
 };
 
-export const loadEleveQuestions = async (): Promise<EleveQuestion[]> => {
-  try {
-    const val = await dbGetConfig("eleve_questions");
-    if (!val) return [];
-    return JSON.parse(val);
-  } catch { return []; }
-};
-
-export const saveEleveQuestions = async (items: EleveQuestion[]) => {
-  await dbSetConfig("eleve_questions", JSON.stringify(items));
-};
-
 // ── Dissertations DB ──────────────────────────────────────────────────────────
-export const dbSaveDissertation = async (d: any) => {
-  const { error } = await supabase.from("dissertations").insert([{
-    id: uid(),
-    eleve_nom: d.eleveNom || "Anonyme",
-    sujet: d.sujet,
-    matiere: d.matiere || "philosophie",
-    notions: d.notions || [],
-    notion_principale: d.notion_principale || "",
-    texte_eleve: d.texte_eleve || "",
-    corrige_ia: d.corrige_ia || "",
-    mode_travail: d.mode_travail || "corrige",
-    created_at: Date.now(),
-  }]);
-  if (error) throw error;
-};
+export const dbSaveDissertation = (d: any) => enregistrerTravail({
+  type: "dissertation", eleve_nom: d.eleveNom, sujet: d.sujet, matiere: d.matiere, notions: d.notions,
+  notion_principale: d.notion_principale, texte_eleve: d.texte_eleve, corrige_ia: d.corrige_ia, mode_travail: d.mode_travail,
+});
 
 export const dbLoadDissertations = async () => {
-  const { data, error } = await supabase
+  const { data, error } = await supabaseProf
     .from("dissertations").select("*").order("created_at", { ascending: false });
   if (error) throw error;
   return data || [];
 };
 
 // ── Sessions révision DB ──────────────────────────────────────────────────────
-export const dbSaveSession = async (s: any) => {
-  const { error } = await supabase.from("sessions_revision").insert([{
-    id: uid(),
-    eleve_nom: s.eleveNom || "Anonyme",
-    texte_id: s.texte_id,
-    texte_titre: s.texte_titre || "",
-    chapitre: s.chapitre || "",
-    matiere: s.matiere || "hlp",
-    notion_principale: s.notion_principale || "",
-    duree_secondes: s.duree_secondes || 0,
-    nb_messages: s.nb_messages || 0,
-    created_at: Date.now(),
-  }]);
-  if (error) throw error;
-};
+export const dbSaveSession = (s: any) => enregistrerTravail({
+  type: "session", eleve_nom: s.eleveNom, texte_id: s.texte_id, texte_titre: s.texte_titre, chapitre: s.chapitre,
+  matiere: s.matiere, notion_principale: s.notion_principale, duree_secondes: s.duree_secondes, nb_messages: s.nb_messages,
+});
 
 export const dbLoadSessions = async () => {
-  const { data, error } = await supabase
+  const { data, error } = await supabaseProf
     .from("sessions_revision").select("*").order("created_at", { ascending: false });
   if (error) throw error;
   return data || [];
 };
 
 export const dbLoadUsageStats = async () => {
-  const { data, error } = await supabase
-    .from('usage_stats').select('*').order('created_at', { ascending: false }).limit(500);
+  const { data, error } = await supabaseProf
+    .from("usage_stats").select('*').order('created_at', { ascending: false }).limit(500);
   if (error) return [];
   return data || [];
 };
 
 export const dbLoadResultatsAll = async () => {
-  const { data, error } = await supabase
+  const { data, error } = await supabaseProf
     .from("resultats").select("*").order("created_at", { ascending: false });
   if (error) throw error;
   return data || [];

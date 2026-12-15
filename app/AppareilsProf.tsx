@@ -6,12 +6,12 @@
 // Stockage : config.appareils_prof = [{ id: visitor_id, nom, ajoute }]
 
 import { useEffect, useState } from "react";
-import { supabase } from "@/lib/supabase";
+import { supabaseProf } from "@/lib/prof-client";
 
 export type AppareilProf = { id: string; nom: string; ajoute: string };
 
 export async function chargerAppareilsProf(): Promise<AppareilProf[]> {
-  const { data } = await supabase.from("config").select("value").eq("key", "appareils_prof").maybeSingle();
+  const { data } = await supabaseProf.from("config").select("value").eq("key", "appareils_prof").maybeSingle();
   try { const v = data?.value ? JSON.parse(data.value) : []; return Array.isArray(v) ? v : []; } catch { return []; }
 }
 
@@ -26,7 +26,7 @@ export default function AppareilsProf({ onChange }: { onChange?: () => void }) {
   useEffect(() => { chargerAppareilsProf().then(setListe); }, []);
 
   const enregistrer = async (v: AppareilProf[]) => {
-    const { error } = await supabase.from("config").upsert({ key: "appareils_prof", value: JSON.stringify(v) }, { onConflict: "key" });
+    const { error } = await supabaseProf.from("config").upsert({ key: "appareils_prof", value: JSON.stringify(v) }, { onConflict: "key" });
     if (error) { setMsg("L'enregistrement a échoué. Réessaie."); return; }
     setListe(v); onChange?.();
   };

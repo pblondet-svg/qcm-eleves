@@ -36,9 +36,6 @@ const getVisitorId = (creer = true): string => {
 };
 
 // Code prof gardé le temps de la session (posé à la connexion Mode Prof)
-const getProfCode = () => {
-  try { return sessionStorage.getItem("prof_code_session") || ""; } catch { return ""; }
-};
 
 // ── Recherche tolérante ──────────────────────────────────────────────────────
 const norm = (s: string) =>
@@ -127,7 +124,6 @@ export function usePendingFaqCount(intervalMs = 45000) {
     const run = async () => {
       try {
         const r = await fetch("/api/faq?scope=count", {
-          headers: { "x-prof-code": getProfCode() },
           cache: "no-store",
         });
         if (!r.ok) return;
@@ -554,7 +550,7 @@ export function ProfFaqManager({
 
   const load = async () => {
     try {
-      const r = await fetch("/api/faq?scope=all", { headers: { "x-prof-code": getProfCode() }, cache: "no-store" });
+      const r = await fetch("/api/faq?scope=all", { cache: "no-store" });
       if (r.status === 401) setErr("Accès refusé. Quitte le Mode Prof puis reconnecte-toi avec ton code.");
       else if (!r.ok) setErr("Impossible de charger les questions.");
       else { setQs((await r.json()).questions || []); setErr(""); }
@@ -573,7 +569,7 @@ export function ProfFaqManager({
   const call = async (payload: Record<string, unknown>) => {
     const r = await fetch("/api/faq", {
       method: "POST",
-      headers: { "Content-Type": "application/json", "x-prof-code": getProfCode() },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
     if (!r.ok) throw new Error(String(r.status));

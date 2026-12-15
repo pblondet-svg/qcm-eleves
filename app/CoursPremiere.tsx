@@ -11,6 +11,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, BookOpen, CheckCircle2, MessageCircle, Plus, Quote, RotateCcw, Save, Send, Sparkles, Trash2, Upload, XCircle } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { supabaseProf } from "@/lib/prof-client";
 import { DEMANDES_RAPIDES, REGLE_GUIDAGE, REGLE_LONGUEUR, RichText } from "./MethodeChatHome";
 
 export type CoursDoc = { id: string; titre: string; contenu: string; partie?: string };
@@ -154,7 +155,7 @@ export async function loadSeances(niveau: Niveau): Promise<Seance[]> {
   } catch { return N.defaults; }
 }
 async function saveSeances(niveau: Niveau, seances: Seance[], retireesMaj: string[]) {
-  const { error } = await supabase.from("config").upsert({ key: NIVEAUX[niveau].key, value: JSON.stringify({ seances, retirees: retireesMaj }) }, { onConflict: "key" });
+  const { error } = await supabaseProf.from("config").upsert({ key: NIVEAUX[niveau].key, value: JSON.stringify({ seances, retirees: retireesMaj }) }, { onConflict: "key" });
   if (error) throw error;
   retirees[niveau] = retireesMaj;
 }

@@ -7,7 +7,7 @@
 //   calculés à partir des tokens réellement consommés (colonnes tokens_in / tokens_out, sql/usage_tokens.sql).
 
 import { useEffect, useState } from "react";
-import { supabase } from "@/lib/supabase";
+import { supabaseProf } from "@/lib/prof-client";
 
 type ProviderKey = "google" | "google-bis" | "google-lite" | "groq" | "openrouter" | "cloudflare" | "mistral";
 type Limits = Record<ProviderKey, number> & { groq_tokens: number; cloudflare_neurones: number };
@@ -69,9 +69,9 @@ export default function AiQuotaGauge() {
     const since = startOfToday();
     const counts = await Promise.allSettled([
       ...PROVIDERS.map((p) =>
-        supabase.from("usage_stats").select("*", { count: "exact", head: true }).gte("created_at", since).like("action", `%:${p.key}`)
+        supabaseProf.from("usage_stats").select("*", { count: "exact", head: true }).gte("created_at", since).like("action", `%:${p.key}`)
       ),
-      supabase.from("usage_stats").select("*", { count: "exact", head: true }).gte("created_at", since).neq("action", "call").neq("action", "limite"),
+      supabaseProf.from("usage_stats").select("*", { count: "exact", head: true }).gte("created_at", since).neq("action", "call").neq("action", "limite"),
     ]);
     const u: Record<string, number> = {};
     PROVIDERS.forEach((p, i) => {
@@ -81,7 +81,7 @@ export default function AiQuotaGauge() {
     setUsed(u);
 
     // Tokens réellement consommés aujourd'hui, par fournisseur
-    const tk = await supabase.from("usage_stats").select("action, tokens_in, tokens_out").gte("created_at", since).like("action", "%:%").limit(10000);
+    const tk = await supabaseProf.from("usage_stats").select("action, tokens_in, tokens_out").gte("created_at", since).like("action", "%:%").limit(10000);
     setTokensDispo(!tk.error);
     const t2: Record<string, { tok: number; neur: number; mesures: number }> = {};
     (tk.data || []).forEach((r: any) => {
@@ -96,10 +96,10 @@ export default function AiQuotaGauge() {
     const t = counts[counts.length - 1];
     setTotalToday(t.status === "fulfilled" ? (t.value as any)?.count ?? null : null);
 
-    const lim = await supabase.from("usage_stats").select("visitor_id").gte("created_at", since).eq("action", "limite").limit(2000);
+    const lim = await supabaseProf.from("usage_stats").select("visitor_id").gte("created_at", since).eq("action", "limite").limit(2000);
     setBloques(lim.error ? null : new Set((lim.data || []).map((r: any) => r.visitor_id)).size);
 
-    const cfg = await supabase.from("config").select("key, value").in("key", ["ai_quota", "ai_limits"]);
+    const cfg = await supabaseProf.from("config").select("key, value").in("key", ["ai_quota", "ai_limits"]);
     (cfg.data || []).forEach((row: any) => {
       try {
         if (row.key === "ai_quota") setQuota(JSON.parse(row.value) || {});
@@ -114,7 +114,7 @@ export default function AiQuotaGauge() {
   const saveLimits = async () => {
     setSaving(true);
     try {
-      await supabase.from("config").upsert({ key: "ai_limits", value: JSON.stringify(draft) }, { onConflict: "key" });
+      await supabaseProf.from("config").upsert({ key: "ai_limits", value: JSON.stringify(draft) }, { onConflict: "key" });
       setLimits(draft);
       setEditing(false);
     } catch { /* ignore */ }

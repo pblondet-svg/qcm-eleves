@@ -3,7 +3,7 @@
 // Réglage des plafonds de réponses IA (Mode Prof → Fonctionnalités).
 // Stocké dans config.ai_limites_eleves ; lu par /api/ai à chaque appel (cache d'une minute).
 import { useEffect, useState } from "react";
-import { supabase } from "@/lib/supabase";
+import { supabaseProf } from "@/lib/prof-client";
 
 export const LIMITES_DEFAUT = { par_eleve: 40, par_connexion: 150, entrainements_par_eleve: 10, reponses_par_entrainement: 30 };
 
@@ -13,13 +13,13 @@ export default function LimitesIA() {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    supabase.from("config").select("value").eq("key", "ai_limites_eleves").maybeSingle()
+    supabaseProf.from("config").select("value").eq("key", "ai_limites_eleves").maybeSingle()
       .then(({ data }) => { try { if (data?.value) setV({ ...LIMITES_DEFAUT, ...JSON.parse(data.value) }); } catch { /* défaut */ } });
   }, []);
 
   const save = async () => {
     setSaving(true); setMsg("");
-    const { error } = await supabase.from("config").upsert({ key: "ai_limites_eleves", value: JSON.stringify(v) }, { onConflict: "key" });
+    const { error } = await supabaseProf.from("config").upsert({ key: "ai_limites_eleves", value: JSON.stringify(v) }, { onConflict: "key" });
     setMsg(error ? "L'enregistrement a échoué." : "Enregistré : appliqué d'ici une minute.");
     setSaving(false);
   };

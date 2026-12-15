@@ -2,6 +2,7 @@
 // Extraction du texte d'un PDF importé par le professeur (Mode Prof).
 // Reçoit un FormData { file }, renvoie { text }.
 import { extractText, getDocumentProxy } from "unpdf";
+import { estProf } from "@/lib/prof-serveur";
 
 export const maxDuration = 30;
 
@@ -26,6 +27,7 @@ function clean(raw: string) {
 }
 
 export async function POST(request: Request) {
+  if (!(await estProf(request))) return Response.json({ error: "Réservé au professeur" }, { status: 401 });
   try {
     const form = await request.formData();
     const file = form.get("file");

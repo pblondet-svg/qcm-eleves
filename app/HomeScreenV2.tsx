@@ -6,14 +6,7 @@
 
 import { useState } from "react";
 import { Lock, Sparkles, User } from "lucide-react";
-import { supabase } from "@/lib/supabase";
 import MethodeChatHome from "./MethodeChatHome";
-
-const getProfCodeFromDb = async (): Promise<string | null> => {
-  const { data, error } = await supabase.from("config").select("value").eq("key", "prof_code").single();
-  if (error) return null;
-  return data?.value || null;
-};
 
 const TRACKS = [
   {
@@ -63,24 +56,17 @@ export default function HomeScreenV2({ onSelect, eleveNom, setEleveNom, saveElev
   const [checking, setChecking] = useState(false);
   const [pseudoInput, setPseudoInput] = useState(eleveNom || "");
 
-  // Garde le code le temps de la session : la FAQ prof en a besoin pour parler au serveur
-  const grantProf = (c: string) => {
-    try { sessionStorage.setItem("prof_code_session", c); } catch { /* ignore */ }
-    onSelect("prof");
-  };
-
+  // Le code est vérifié par le serveur, qui ouvre la session du professeur (cookie)
   const verifyProfCode = async () => {
-    if (!code.trim()) return;
+    if (!code.trim() || checking) return;
     setChecking(true);
     setErr("");
     try {
-      const validCode = (await getProfCodeFromDb()) || "prof1234";
-      if (code === validCode) grantProf(code);
-      else setErr("Code incorrect");
-    } catch {
-      if (code === "prof1234") grantProf(code);
-      else setErr("Code incorrect");
-    }
+      const r = await fetch("/api/prof/session", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) });
+      const d = await r.json().catch(() => ({}));
+      if (r.ok) { onSelect("prof"); return; }
+      setErr(d.error || "Code incorrect");
+    } catch { setErr("Connexion impossible"); }
     setChecking(false);
   };
 

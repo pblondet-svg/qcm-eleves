@@ -6,7 +6,7 @@
 // est affiché par un identifiant anonyme.
 
 import { useEffect, useMemo, useState } from "react";
-import { supabase } from "@/lib/supabase";
+import { supabaseProf } from "@/lib/prof-client";
 import { chargerAppareilsProf } from "./AppareilsProf";
 
 type Ligne = { visitor_id: string | null; ip: string | null; action: string; eleve_nom?: string | null; created_at: string };
@@ -33,16 +33,16 @@ export default function UsageElevesIA({ version = 0 }: { version?: number }) {
   const charger = async () => {
     setLoading(true);
     const since = debutJourParis();
-    let r: { data: unknown; error: unknown } = await supabase.from("usage_stats").select("visitor_id, ip, action, eleve_nom, created_at")
+    let r: { data: unknown; error: unknown } = await supabaseProf.from("usage_stats").select("visitor_id, ip, action, eleve_nom, created_at")
       .gte("created_at", since).neq("action", "call").order("created_at", { ascending: false }).limit(10000);
     if (r.error) {
       // Colonne eleve_nom pas encore créée
       setAvecNoms(false);
-      r = await supabase.from("usage_stats").select("visitor_id, ip, action, created_at")
+      r = await supabaseProf.from("usage_stats").select("visitor_id, ip, action, created_at")
         .gte("created_at", since).neq("action", "call").order("created_at", { ascending: false }).limit(10000);
     } else setAvecNoms(true);
     setLignes((r.data as Ligne[]) || []);
-    const cfg = await supabase.from("config").select("value").eq("key", "ai_limites_eleves").maybeSingle();
+    const cfg = await supabaseProf.from("config").select("value").eq("key", "ai_limites_eleves").maybeSingle();
     try { const v = cfg.data?.value ? JSON.parse(cfg.data.value) : {}; setLimite(v.par_eleve ?? 40); setLimiteConnexion(v.par_connexion ?? 150); } catch { /* défaut */ }
     setAppareils((await chargerAppareilsProf()).map((a) => a.id));
     setLoading(false);

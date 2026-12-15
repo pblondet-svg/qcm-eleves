@@ -4,7 +4,7 @@ import { X, Trophy, BookOpen, PenLine } from "lucide-react";
 import HomeScreenV2 from "./HomeScreenV2";
 import CompteurIA from "./CompteurIA";
 import { CoursRevisionEleve } from "./CoursPremiere";
-import { DEFAULT_FEATURES, DEFAULT_METHODE_CONTENT, EleveQuestion, FaqItem, FeaturesConfig, MethodeContent, MethodeView, callAI, dbLoadTextes, getOrCreateVisitorId, getText, loadEleveQuestions, loadFaqMethode, loadFeaturesConfig, loadMethodeContent, saveEleveQuestions, saveFaqMethode, saveFeaturesConfig, saveMethodeContent, setIsProf } from "./shared";
+import { DEFAULT_FEATURES, DEFAULT_METHODE_CONTENT, FaqItem, FeaturesConfig, MethodeContent, MethodeView, callAI, dbLoadTextes, getOrCreateVisitorId, getText, loadFaqMethode, loadFeaturesConfig, loadMethodeContent, saveFaqMethode, saveFeaturesConfig, saveMethodeContent, setIsProf } from "./shared";
 import { Dashboard } from "./Dashboard";
 import { DissertationMode } from "./DissertationMode";
 import { QuizMode } from "./QuizMode";
@@ -40,7 +40,6 @@ function QCMAppMain({ onCompteurVisible }: { onCompteurVisible: (v: boolean) => 
   const [methodeContent, setMethodeContent] = useState<MethodeContent>(DEFAULT_METHODE_CONTENT);
   const [faqMethode, setFaqMethode] = useState<FaqItem[]>([]);
   const [methodeView, setMethodeView] = useState<MethodeView>("faq");
-  const [eleveQuestions, setEleveQuestions] = useState<EleveQuestion[]>([]);
 
   const loadLib = async () => {
     try { const data = await dbLoadTextes(); setSharedLib(data); } catch (e) { console.error(e); }
@@ -52,7 +51,6 @@ function QCMAppMain({ onCompteurVisible }: { onCompteurVisible: (v: boolean) => 
     loadFeaturesConfig().then(setFeaturesConfig);
     loadMethodeContent().then(setMethodeContent);
     loadFaqMethode().then(setFaqMethode);
-    loadEleveQuestions().then(setEleveQuestions);
   }, []);
 
   // Mémoriser le nom élève dans localStorage
@@ -174,14 +172,14 @@ function QCMAppMain({ onCompteurVisible }: { onCompteurVisible: (v: boolean) => 
       askAI={async (m: { role: string; content: string }[], maxTokens = 1500, light = false) => getText(await callAI(m, maxTokens, light, role === "eleve-cours-tle" ? "cours_tle" : "cours_hlp1"))} />
   );
   if (role === "prof") return (
-    <ProfMode sharedLib={sharedLib} setSharedLib={setSharedLib} onLogout={() => setRole(null)}
+    <ProfMode sharedLib={sharedLib} setSharedLib={setSharedLib} onLogout={() => { fetch("/api/prof/session", { method: "DELETE" }).catch(() => {}); setRole(null); }}
       libLoaded={libLoaded} onReload={loadLib} onDashboard={() => setShowDashboard(true)}
-      featuresConfig={featuresConfig} setFeaturesConfig={(cfg: FeaturesConfig) => { setFeaturesConfig(cfg); saveFeaturesConfig(cfg); }} methodeContent={methodeContent} setMethodeContent={(mc: MethodeContent) => { setMethodeContent(mc); saveMethodeContent(mc); }} faqMethode={faqMethode} setFaqMethode={(faq: FaqItem[]) => { setFaqMethode(faq); saveFaqMethode(faq); }} onFaqUpdated={(faq: FaqItem[]) => setFaqMethode(faq)} eleveQuestions={eleveQuestions} setEleveQuestions={(q: EleveQuestion[]) => { setEleveQuestions(q); saveEleveQuestions(q); }} />
+      featuresConfig={featuresConfig} setFeaturesConfig={(cfg: FeaturesConfig) => { setFeaturesConfig(cfg); saveFeaturesConfig(cfg); }} methodeContent={methodeContent} setMethodeContent={(mc: MethodeContent) => { setMethodeContent(mc); saveMethodeContent(mc); }} faqMethode={faqMethode} setFaqMethode={(faq: FaqItem[]) => { setFaqMethode(faq); saveFaqMethode(faq); }} onFaqUpdated={(faq: FaqItem[]) => setFaqMethode(faq)} />
   );
   return (
     <EleveMode matiere={matiere!} sharedLib={sharedLib} libLoaded={libLoaded} eleveNom={eleveNom}
       onBack={() => setRole(null)} onStartQuiz={setQuizData} onStartRevision={setRevisionData}
       onStartDissertation={(data: any) => setDissertationData(data)} onRefresh={loadLib}
-      featuresConfig={featuresConfig} serie={serie} initialTab={initialTab} methodeView={methodeView} methodeContent={methodeContent} faqMethode={faqMethode} eleveQuestions={eleveQuestions} onEleveQuestion={(q: EleveQuestion) => { const updated = [q, ...eleveQuestions]; setEleveQuestions(updated); saveEleveQuestions(updated); }} onDashboard={featuresConfig.show_dashboard ? () => setShowDashboard(true) : undefined} />
+      featuresConfig={featuresConfig} serie={serie} initialTab={initialTab} methodeView={methodeView} methodeContent={methodeContent} faqMethode={faqMethode} onDashboard={featuresConfig.show_dashboard ? () => setShowDashboard(true) : undefined} />
   );
 }

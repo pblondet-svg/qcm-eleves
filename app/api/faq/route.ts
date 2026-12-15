@@ -11,6 +11,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { estProf } from "@/lib/prof-serveur";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -32,18 +33,6 @@ const SERIE_LABEL: Record<string, string> = {
 const json = (body: unknown, status = 200) => NextResponse.json(body, { status });
 const esc = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-
-// Le code prof est celui stocké dans la table `config` (clé prof_code).
-async function isProf(client: ReturnType<typeof db>, req: NextRequest) {
-  const code = req.headers.get("x-prof-code") || "";
-  if (!code) return false;
-  const { data } = await client
-    .from("config")
-    .select("value")
-    .eq("key", "prof_code")
-    .maybeSingle();
-  return code === (data?.value || "prof1234");
-}
 
 // E-mail au prof. Ne bloque jamais l'enregistrement de la question.
 async function notifyProf(question: string, eleve: string, serie: string | null) {
@@ -125,7 +114,7 @@ export async function GET(req: NextRequest) {
   }
 
   if (scope === "count" || scope === "all") {
-    if (!(await isProf(client, req))) return json({ error: "unauthorized" }, 401);
+    if (!(await estProf(req))) return json({ error: "unauthorized" }, 401);
 
     if (scope === "count") {
       const { count } = await client
@@ -198,7 +187,7 @@ export async function POST(req: NextRequest) {
   }
 
   // Tout le reste est réservé au prof
-  if (!(await isProf(client, req))) return json({ error: "unauthorized" }, 401);
+  if (!(await estProf(req))) return json({ error: "unauthorized" }, 401);
 
   // FAQ publiée (config.faq_methode) : chaque modification est appliquée ici, sur la version enregistrée,
   // pour que deux onglets ou deux appareils ouverts n'effacent pas les modifications l'un de l'autre.

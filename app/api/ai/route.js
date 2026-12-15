@@ -1,14 +1,12 @@
 import { createClient } from "@supabase/supabase-js";
+import { estProf } from "@/lib/prof-serveur";
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-);
-
-// Client serveur (clé service_role, déjà utilisée pour la FAQ) : productions des élèves, inaccessibles aux navigateurs
+// Client serveur (clé service_role) : réglages de l'IA, usage, mémoire des réponses, productions des élèves.
+// Ces tables ne sont pas accessibles aux navigateurs.
 const admin = process.env.SUPABASE_SERVICE_ROLE_KEY
   ? createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } })
   : null;
+const supabase = admin || createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
 
 // Laisse le temps aux réponses « réfléchies » (deep) de se terminer sur Vercel
 export const maxDuration = 60;
@@ -448,9 +446,7 @@ function calculRestant(lim, parEleve, parConnexion) {
 
 // Test de chaque IA (Mode Prof → Usage IA → « Tester les IA ») : petite question envoyée à toutes en même temps
 async function testerIA(request) {
-  const code = request.headers.get("x-prof-code") || "";
-  const { data } = await supabase.from("config").select("value").eq("key", "prof_code").maybeSingle();
-  if (!code || code !== (data?.value || "prof1234")) return Response.json({ error: "réservé au professeur" }, { status: 401 });
+  if (!(await estProf(request))) return Response.json({ error: "réservé au professeur" }, { status: 401 });
   const question = [{ role: "user", content: "Réponds seulement par le mot : OK" }];
   const MODELES_URL = {
     groq: ["https://api.groq.com/openai/v1/models", process.env.GROQ_API_KEY, GROQ_MODEL],
@@ -526,7 +522,9 @@ export async function GET(request) {
 export async function POST(request) {
   try {
     const body = await request.json();
-    const { messages, max_tokens = 2000, prefer_groq = false, module = "inconnu", visitor_id = "unknown", deep = false, prof = false } = body;
+    const { messages, max_tokens = 2000, prefer_groq = false, module = "inconnu", visitor_id = "unknown", deep = false } = body;
+    // Le navigateur ne peut pas se déclarer « prof » : il faut une session ouverte avec le code
+    const prof = body.prof === true && (await estProf(request));
     const session_id = UUID.test(String(body.session_id || "")) && String(module).startsWith("entrainement_") ? String(body.session_id) : null;
     const eleve_nom = String(body.eleve_nom || "").trim().slice(0, 60) || null;
     const ip = (request.headers.get("x-forwarded-for") || "unknown").split(",")[0].trim();

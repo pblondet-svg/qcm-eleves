@@ -2,7 +2,7 @@
 // app/ProductionsEleves.tsx
 // Mode Prof → Stats → Productions : ce que les élèves ont rédigé dans les entraînements
 // (introduction, paragraphe, plan dialectique), avec la note ou le verdict quand il y en a un.
-// Lecture via /api/productions (réservé au professeur, en-tête x-prof-code).
+// Lecture via /api/productions (réservé au professeur, session du Mode Prof).
 
 import { useEffect, useMemo, useState } from "react";
 
@@ -17,7 +17,6 @@ const EXO: Record<string, { label: string; cls: string }> = {
   paragraphe: { label: "✍️ Paragraphe", cls: "bg-rose-50 text-rose-700" },
   plan: { label: "🔺 Plan dialectique", cls: "bg-violet-50 text-violet-700" },
 };
-const codeProf = () => { try { return sessionStorage.getItem("prof_code_session") || ""; } catch { return ""; } };
 const dateCourte = (iso: string) => new Date(iso).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
 export default function ProductionsEleves() {
@@ -33,7 +32,7 @@ export default function ProductionsEleves() {
   const charger = async () => {
     setErreur(""); setProds(null);
     try {
-      const r = await fetch(`/api/productions?jours=${jours}`, { headers: { "x-prof-code": codeProf() }, cache: "no-store" });
+      const r = await fetch(`/api/productions?jours=${jours}`, { cache: "no-store" });
       const d = await r.json();
       if (!r.ok) { setTableAbsente(!!d.table_absente); setErreur(d.table_absente ? "" : d.error || "Chargement impossible."); setProds([]); return; }
       setProds(d.productions || []);
@@ -48,7 +47,7 @@ export default function ProductionsEleves() {
 
   const supprimer = async (id: string) => {
     if (!window.confirm("Supprimer définitivement cette production ?")) return;
-    await fetch(`/api/productions?id=${id}`, { method: "DELETE", headers: { "x-prof-code": codeProf() } });
+    await fetch(`/api/productions?id=${id}`, { method: "DELETE" });
     setProds((l) => (l || []).filter((p) => p.id !== id));
   };
 

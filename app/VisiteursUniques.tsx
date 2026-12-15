@@ -5,7 +5,7 @@
 // connexion internet partagée avec un appareil déjà déclaré. Bouton « C'est moi » pour déclarer l'appareil.
 
 import { useEffect, useMemo, useState } from "react";
-import { supabase } from "@/lib/supabase";
+import { supabaseProf } from "@/lib/prof-client";
 import { chargerAppareilsProf, type AppareilProf } from "./AppareilsProf";
 
 type Ligne = { visitor_id?: string | null; ip?: string | null; eleve_nom?: string | null; created_at: string; action?: string };
@@ -52,7 +52,7 @@ export default function VisiteursUniques({ usageStats, prof, onAppareilsChange }
     const nom = window.prompt("Nom de cet appareil (ex. PC maison, PC salle 204) :", "Mon appareil");
     if (nom === null) return;
     const v = [...appareils.filter((a) => a.id !== id), { id, nom: nom.trim() || "Mon appareil", ajoute: new Date().toISOString() }];
-    const { error } = await supabase.from("config").upsert({ key: "appareils_prof", value: JSON.stringify(v) }, { onConflict: "key" });
+    const { error } = await supabaseProf.from("config").upsert({ key: "appareils_prof", value: JSON.stringify(v) }, { onConflict: "key" });
     if (error) { setMsg("L'enregistrement a échoué."); return; }
     setAppareils(v); setMsg("Appareil ajouté à vos appareils."); onAppareilsChange?.();
   };

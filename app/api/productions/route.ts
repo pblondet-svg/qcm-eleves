@@ -1,12 +1,13 @@
 // app/api/productions/route.ts
 // Productions des élèves dans les entraînements (table `productions_eleves`, voir sql/productions_eleves.sql).
 //   POST  : l'élève enregistre ou met à jour son exercice en cours (sans pouvoir toucher au compteur nb_reponses)
-//   GET   : le professeur (en-tête x-prof-code) consulte les productions
+//   GET   : le professeur (session du Mode Prof) consulte les productions
 //   DELETE: le professeur supprime une production (?id=…)
 // Utilise la clé SUPABASE_SERVICE_ROLE_KEY (déjà utilisée pour la FAQ).
 
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { estProf } from "@/lib/prof-serveur";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,13 +19,6 @@ const json = (body: unknown, status = 200) => NextResponse.json(body, { status }
 const EXERCICES = ["intro", "paragraphe", "plan"];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const txt = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : null);
-
-async function isProf(client: ReturnType<typeof db>, req: NextRequest) {
-  const code = req.headers.get("x-prof-code") || "";
-  if (!code) return false;
-  const { data } = await client.from("config").select("value").eq("key", "prof_code").maybeSingle();
-  return code === (data?.value || "prof1234");
-}
 
 export async function POST(req: NextRequest) {
   try {
@@ -57,7 +51,7 @@ export async function POST(req: NextRequest) {
 
 export async function GET(req: NextRequest) {
   const client = db();
-  if (!(await isProf(client, req))) return json({ error: "réservé au professeur" }, 401);
+  if (!(await estProf(req))) return json({ error: "réservé au professeur" }, 401);
   const jours = Math.min(120, Math.max(1, parseInt(req.nextUrl.searchParams.get("jours") || "30", 10)));
   const depuis = new Date(Date.now() - jours * 86400000).toISOString();
   const { data, error } = await client.from("productions_eleves")
@@ -69,7 +63,7 @@ export async function GET(req: NextRequest) {
 
 export async function DELETE(req: NextRequest) {
   const client = db();
-  if (!(await isProf(client, req))) return json({ error: "réservé au professeur" }, 401);
+  if (!(await estProf(req))) return json({ error: "réservé au professeur" }, 401);
   const id = req.nextUrl.searchParams.get("id") || "";
   if (!UUID.test(id)) return json({ error: "requête invalide" }, 400);
   const { error } = await client.from("productions_eleves").delete().eq("id", id);

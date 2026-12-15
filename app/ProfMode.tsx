@@ -7,7 +7,7 @@ import { Plus, Trash2, Sparkles, FileUp, Search, X, Edit2, Check, FolderOpen, Lo
 import { ProfFaqManager, usePendingFaqCount } from "./FaqComponents";
 import LimitesIA from "./LimitesIA";
 import { ProfCoursRevision } from "./CoursPremiere";
-import { DEFAULT_FEATURES, DEFAULT_METHODE_CONTENT, FeaturesConfig, MethodeContent, PHILO_NOTIONS_PROGRAMME, callAI, dbAddTexte, dbCountSujetsBac, dbDeleteSujetBac, dbDeleteTexte, dbGetConfig, dbInsertSujetBac, dbLoadSujetsBac, dbSetConfig, dbUpdateTexte, entryChapter, entryName, extractFile, extractMetadataWithAI, fmtDate, getText, matiereColor, matiereLabel, parseJSON, saveFeaturesConfig, saveMethodeContent, uid, wc } from "./shared";
+import { DEFAULT_FEATURES, DEFAULT_METHODE_CONTENT, FeaturesConfig, MethodeContent, PHILO_NOTIONS_PROGRAMME, callAI, dbAddTexte, dbCountSujetsBac, dbDeleteSujetBac, dbDeleteTexte, dbInsertSujetBac, dbLoadSujetsBac, dbUpdateTexte, entryChapter, entryName, extractFile, extractMetadataWithAI, fmtDate, getText, matiereColor, matiereLabel, parseJSON, saveFeaturesConfig, saveMethodeContent, uid, wc } from "./shared";
 import { ChapterSelect, ValidationModal } from "./ComposantsCommuns";
 
 // ── GESTION NOTIONS PROF ──────────────────────────────────────────────────────
@@ -546,14 +546,12 @@ function ChangerCodeProf() {
   const handleSave = async () => {
     setMsg(null);
     if (!ancien || !nouveau || !confirm) { setMsg({ type: "err", text: "Tous les champs sont requis" }); return; }
-    if (nouveau.length < 6) { setMsg({ type: "err", text: "Le nouveau code doit faire au moins 6 caractères" }); return; }
+    if (nouveau.length < 12) { setMsg({ type: "err", text: "Le nouveau code doit faire au moins 12 caractères" }); return; }
     if (nouveau !== confirm) { setMsg({ type: "err", text: "Les deux nouveaux codes ne correspondent pas" }); return; }
     setSaving(true);
     try {
-      const storedCode = await dbGetConfig("prof_code");
-      const validCode = storedCode || "prof1234";
-      if (ancien !== validCode) { setMsg({ type: "err", text: "Ancien code incorrect" }); setSaving(false); return; }
-      await dbSetConfig("prof_code", nouveau); try { sessionStorage.setItem("prof_code_session", nouveau); } catch {}
+      const r = await fetch("/api/prof/code", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ancien, nouveau }) });
+      if (!r.ok) { const d = await r.json().catch(() => ({})); setMsg({ type: "err", text: d.error || "Erreur lors de la sauvegarde" }); setSaving(false); return; }
       setMsg({ type: "ok", text: "Code modifié avec succès !" });
       setAncien(""); setNouveau(""); setConfirm("");
       setTimeout(() => { setOpen(false); setMsg(null); }, 2000);
@@ -577,7 +575,7 @@ function ChangerCodeProf() {
             <div className="space-y-3">
               {([
                 ["Ancien code", ancien, setAncien, "Ton code actuel"],
-                ["Nouveau code (min. 6 car.)", nouveau, setNouveau, "Au moins 6 caractères"],
+                ["Nouveau code (min. 12 car.)", nouveau, setNouveau, "Au moins 12 caractères"],
                 ["Confirmer le nouveau code", confirm, setConfirm, "Répète le nouveau code"],
               ] as [string, string, (v: string) => void, string][]).map(([label, val, setter, ph]) => (
                 <div key={label}>
